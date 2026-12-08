@@ -1,6 +1,6 @@
 # Third-party notices
 
-Podium bundles the components below. Nothing else from third parties is included or downloaded at run time.
+Podium's own code is under the MIT License (see `LICENSE`). It bundles the third-party components below, which keep their own licenses. Nothing else from third parties is included or downloaded at run time.
 
 ## 1. MediaPipe Tasks Vision 0.10.14
 

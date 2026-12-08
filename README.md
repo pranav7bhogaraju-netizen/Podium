@@ -185,3 +185,11 @@ README.md, THIRD_PARTY_NOTICES.md
 - Pattern scoring in lead mode checks the **direction** each beat travels (down, in, out, up), not the full shape.
 - Gesture size is judged against your own shoulder width, so very large or very small movements are judged relative to your body, not the screen.
 - The free hand is judged by its height (cues, dynamics) and, in Mirror image, its sideways movement. Fine finger or wrist gestures are not tracked.
+
+---
+
+## License
+
+Podium's own code (`index.html`, `css/`, `js/`, the launcher scripts and `tools/`) is released under the **MIT License**; see `LICENSE`. Copyright (c) 2026 Pranav Bhogaraju.
+
+The files in `vendor/mediapipe/` are third-party and remain under the **Apache License 2.0** (`vendor/mediapipe/LICENSE-Apache-2.0.txt`); see `THIRD_PARTY_NOTICES.md`. The music is in the public domain.
