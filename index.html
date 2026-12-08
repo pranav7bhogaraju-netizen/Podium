@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Podium</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="on-title">
+<header class="top">
+  <button class="brand" id="brand" title="Back to the title"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 27 L26 5" /><circle cx="6" cy="27" r="2.6" /></svg><span>Podium</span></button>
+  <nav class="nav">
+    <button data-view="lobby">Lobby</button>
+    <button data-view="course">Course</button>
+    <button data-view="challenges">Challenges</button>
+    <button data-view="season">Season</button>
+    <button data-view="studio">Studio</button>
+    <button data-view="practice">Practice</button>
+    <button data-view="settings">Settings</button>
+  </nav>
+  <button id="cam-btn" class="cam-btn" data-state="off" title="Turn the camera on or off">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6.5" width="13" height="11" rx="2"/><path d="M15.5 10.5 21 7.5v9l-5.5-3z"/><path class="slash" d="M3 3l18 18"/></svg>
+    <span id="cam-label">Camera off</span>
+  </button>
+</header>
+
+<main>
+  <!-- title -->
+  <section id="title" class="view title-view">
+    <canvas id="title-pit" aria-hidden="true"></canvas>
+    <div class="drape left" aria-hidden="true"></div><div class="drape right" aria-hidden="true"></div>
+    <div class="title-front">
+      <p class="eyebrow">A conducting school in your browser</p>
+      <h1 class="title-word" aria-label="Podium"><span>P</span><span>o</span><span>d</span><span>i</span><span>u</span><span>m</span></h1>
+      <p class="title-sub">Your hand is the baton. The orchestra is waiting.</p>
+      <button id="t-enter" class="primary big">Enter the hall</button>
+      <button id="t-skip" class="linkish">Skip the intro</button>
+    </div>
+    <div id="t-hush" class="title-hush" hidden>
+      <p id="t-hush-msg">The orchestra is tuning…</p>
+      <small>Raise your baton to silence them: click, press any key, or lift your baton hand above your shoulder.</small>
+    </div>
+  </section>
+
+  <!-- lobby -->
+  <section id="lobby" class="view" hidden>
+    <div class="page-head"><div><p class="eyebrow">The lobby</p><h2>Where to tonight?</h2><p id="lobby-progress" class="muted"></p></div></div>
+    <div id="tiles" class="tiles"></div>
+    <div id="welcome" class="modal" hidden>
+      <div class="modal-card">
+        <p class="eyebrow">Before we begin</p>
+        <h2>Have you conducted before?</h2>
+        <div class="choices">
+          <button id="w-new" class="choice"><b>I’m new to conducting</b><span>Start at lesson 1. Each lesson unlocks the next.</span></button>
+          <button id="w-exp" class="choice"><b>I’ve conducted before</b><span>Unlock everything now: every lesson, challenge and concert.</span></button>
+        </div>
+        <p class="fine">You can change this later on the Course page.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- course -->
+  <section id="course" class="view" hidden>
+    <div class="page-head">
+      <div><p class="eyebrow">The course</p><h2 id="course-title">From stance to fermata</h2><p id="course-mode" class="muted"></p></div>
+      <button id="toggle-exp" class="ghost-btn"></button>
+    </div>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-track="foundations" class="tab">Foundations</button>
+      <button role="tab" data-track="ambidextrous" class="tab">Ambidextrous</button>
+    </div>
+    <p id="track-note" class="muted track-note"></p>
+    <div id="levels" class="levels"></div>
+  </section>
+
+  <!-- challenges -->
+  <section id="challenges" class="view" hidden>
+    <div class="page-head"><div><p class="eyebrow">Challenges</p><h2>The orchestra has other ideas</h2><p id="ch-note" class="muted"></p></div></div>
+    <div id="ch-list" class="levels"></div>
+  </section>
+
+  <!-- season -->
+  <section id="season" class="view" hidden>
+    <div class="page-head"><div><p class="eyebrow">Concert season</p><h2>From village hall to festival stage</h2><p id="season-note" class="muted"></p></div></div>
+    <div id="venues" class="venues"></div>
+  </section>
+
+  <!-- studio -->
+  <section id="studio" class="view" hidden>
+    <div class="page-head">
+      <div><p class="eyebrow">The studio</p><h2>Your editions</h2>
+        <p class="muted">Every conductor makes a piece their own. Pick a piece, mark your dynamics, tempo changes, fermatas and ending, listen to it, then conduct it. You are scored against your own markings.</p></div>
+    </div>
+    <div class="studio">
+      <aside class="st-side">
+        <div class="st-new">
+          <label class="field"><span>Start a new edition of</span><select id="st-new-base"></select></label>
+          <button id="st-new" class="primary">New edition</button>
+        </div>
+        <div id="st-list" class="st-list"></div>
+        <p id="st-empty" class="muted fine">No editions yet. Pick a piece above to start your first.</p>
+        <button id="st-import-btn" class="linkish">Import an edition code</button>
+        <div id="st-import" class="st-import" hidden>
+          <textarea id="st-import-in" rows="3" placeholder="Paste a code that starts with PODIUM-EDITION-1:" spellcheck="false"></textarea>
+          <button id="st-import-go" class="ghost-btn">Import</button>
+          <p id="st-import-msg" class="fine" role="status"></p>
+        </div>
+      </aside>
+
+      <div id="st-editor" class="st-editor" hidden>
+        <div class="st-head">
+          <div class="st-title">
+            <input id="st-name" class="st-name" maxlength="60" aria-label="Edition name">
+            <p id="st-base" class="muted fine"></p>
+          </div>
+          <div class="row">
+            <button id="st-play" class="ghost-btn st-play">Listen</button>
+            <button id="st-conduct" class="primary">Conduct it</button>
+          </div>
+        </div>
+        <label class="field st-tempo"><span>Opening tempo <b id="st-tempo-v"></b></span><input id="st-tempo" type="range" min="40" max="176" step="2"></label>
+
+        <div class="st-score">
+          <div class="st-score-head"><h3>The score</h3><small class="muted">Click a bar to mark it.</small></div>
+          <div id="st-bars" class="st-bars"></div>
+        </div>
+
+        <div class="st-grid">
+          <div class="st-panel">
+            <h3 id="st-bar-title">Bar 1</h3>
+            <div class="st-group"><span class="st-label">Dynamic</span><div id="st-dyn" class="chips"></div><small id="st-dyn-note" class="muted"></small></div>
+            <div class="st-group" id="st-tempo-row"><span class="st-label">Tempo change</span><div id="st-tempi" class="chips"></div>
+              <label id="st-custom" class="field" hidden><span>New tempo <b id="st-custom-v"></b></span><input id="st-custom-in" type="range" min="40" max="176" step="2"></label>
+              <small id="st-tempo-note" class="muted"></small></div>
+            <div class="st-group"><label class="check"><input id="st-hold" type="checkbox"> Fermata in this bar</label><small id="st-hold-note" class="muted"></small></div>
+          </div>
+          <div class="st-panel">
+            <h3>Ending</h3>
+            <div class="st-group"><select id="st-rit" aria-label="Ritardando"></select></div>
+            <div class="st-group"><label class="check"><input id="st-final" type="checkbox"> Final fermata and cut-off</label></div>
+            <p id="st-summary" class="fine"></p>
+            <p id="st-best" class="st-best"></p>
+            <div class="row st-tools">
+              <button id="st-share-btn" class="ghost-btn">Share code</button>
+              <button id="st-dup" class="ghost-btn">Duplicate</button>
+              <button id="st-reset" class="ghost-btn" title="Back to the composer's markings">Reset markings</button>
+              <button id="st-del" class="ghost-btn">Delete</button>
+            </div>
+            <div id="st-del-confirm" class="confirm" hidden><span>Delete this edition?</span><button id="st-del-yes" class="warn-btn">Delete</button><button id="st-del-no" class="ghost-btn">Keep</button></div>
+            <div id="st-share" class="st-import" hidden>
+              <textarea id="st-code" rows="3" readonly spellcheck="false" aria-label="Edition code"></textarea>
+              <button id="st-copy" class="ghost-btn">Copy code</button>
+              <p class="fine">A friend pastes this into “Import an edition code”. It is plain text, so you can send it any way you like; nothing goes online.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- practice -->
+  <section id="practice" class="view" hidden>
+    <div class="page-head"><div><p class="eyebrow">Practice room</p><h2>Rehearse anything</h2><p class="muted">No stars and no locks. Pick a piece or drill and work on it.</p></div></div>
+    <div class="practice-form">
+      <label class="field"><span>Piece or drill</span><select id="p-piece"></select></label>
+      <p id="p-desc" class="muted"></p>
+      <label class="field"><span>Mode</span>
+        <select id="p-mode">
+          <option value="lead">Lead: the orchestra follows you</option>
+          <option value="guided">Guided: fixed tempo, follow the ghost</option>
+        </select>
+      </label>
+      <label class="field" id="p-tempo-row"><span>Tempo <b id="p-tempo-v"></b></span><input id="p-tempo" type="range" min="40" max="160" value="92"></label>
+      <div class="checks">
+        <label><input id="p-ghost" type="checkbox" checked> Show pattern guide</label>
+        <label><input id="p-click" type="checkbox" checked> Metronome clicks (guided)</label>
+        <label id="p-dyn-row"><input id="p-dyn" type="checkbox" checked> Score dynamics</label>
+      </div>
+      <div class="row"><button id="p-go" class="primary">Go to the podium</button><span id="p-best" class="muted"></span></div>
+    </div>
+  </section>
+
+  <!-- settings -->
+  <section id="settings" class="view" hidden>
+    <div class="page-head"><div><p class="eyebrow">Settings</p><h2>Set up your podium</h2></div></div>
+    <div class="settings">
+      <label class="field"><span>Baton hand</span>
+        <select id="set-hand"><option value="right">Right hand</option><option value="left">Left hand</option></select>
+        <small class="muted">Your other hand becomes the free hand in the Ambidextrous track.</small></label>
+      <label class="field"><span>Input</span>
+        <select id="set-input"><option value="camera">Webcam (pose tracking)</option><option value="mouse">Mouse as baton (no camera)</option></select></label>
+      <label class="field"><span>Camera delay <b id="set-latency-v"></b></span><input id="set-latency" type="range" min="0" max="250" step="10">
+        <small class="muted">If the app keeps calling you late when you feel on time, raise this. If it calls you early, lower it.</small></label>
+      <label class="field"><span>Metronome volume</span><input id="set-click" type="range" min="0" max="100"></label>
+      <label class="check"><input id="set-skel" type="checkbox"> Draw my shoulders and arms on the stage</label>
+      <label class="check"><input id="set-intro" type="checkbox"> Play the title intro each time Podium opens</label>
+      <div class="danger">
+        <button id="reset-progress" class="ghost-btn">Reset all progress</button>
+        <div id="reset-confirm" class="confirm" hidden><span>Erase all stars and scores?</span><button id="reset-yes" class="warn-btn">Erase</button><button id="reset-no" class="ghost-btn">Keep</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- the podium -->
+  <section id="lesson" class="view" hidden>
+    <div class="podium">
+      <div class="stage-col">
+        <div id="stage" class="stage">
+          <video id="video" playsinline muted></video>
+          <canvas id="overlay"></canvas>
+          <div class="hud">
+            <div class="hud-beat"><b id="hud-beat">–</b><span id="hud-bar"></span></div>
+            <div id="hud-tempo" class="hud-tempo" hidden></div>
+            <div id="hud-mark" class="hud-mark"></div>
+          </div>
+          <div id="hud-cue" class="hud-cue" hidden></div>
+          <div id="free-meter" class="free-meter" hidden><i id="free-target"></i><b id="free-level"></b><span>free hand</span></div>
+          <p id="stage-msg" class="stage-msg"></p>
+          <div id="input-gate" class="gate">
+            <h3>Your baton</h3>
+            <p>The camera picture is shown in full. Stand back so it sees you from the waist up. A pencil makes a good baton.</p>
+            <div class="row">
+              <button id="gate-camera" class="primary">Turn on the camera</button>
+              <button id="gate-mouse" class="ghost-btn">Use the mouse instead</button>
+            </div>
+            <p id="gate-status" class="muted" role="status"></p>
+          </div>
+          <div id="replay-bar" class="replay-bar" hidden><span>Replay</span><i><b id="replay-prog"></b></i><button id="replay-end" class="ghost-btn">End replay</button></div>
+        </div>
+        <canvas id="pit" class="pit" aria-hidden="true"></canvas>
+        <div class="controls">
+          <button id="btn-back" class="ghost-btn">← Back</button>
+          <button id="btn-start" class="primary">Start</button>
+          <button id="btn-stop" class="ghost-btn" hidden>Stop</button>
+          <div class="readouts">
+            <div><span>Bar</span><b id="r-bar">–</b></div>
+            <div><span>Tempo</span><b id="r-bpm">–</b></div>
+            <div class="lvl"><span>Orchestra volume</span><div class="meter"><i id="r-level"></i></div></div>
+          </div>
+        </div>
+      </div>
+      <aside class="panel">
+        <p id="l-skill" class="eyebrow"></p>
+        <h2 id="l-title"></h2>
+        <p id="l-goal" class="goal"></p>
+        <p id="l-piece" class="piece"></p>
+        <div id="diagram-wrap" class="diagram"><canvas id="diagram"></canvas><small id="diagram-cap" class="muted"></small></div>
+        <ul id="l-teach" class="teach"></ul>
+        <p class="muted keys">Space: start / restart · Esc: stop</p>
+      </aside>
+    </div>
+  </section>
+</main>
+
+<!-- results -->
+<div id="results" class="results" hidden>
+  <div class="res-card">
+    <div class="res-top"><div><span id="res-eyebrow" class="eyebrow">Score</span><div id="res-score" class="res-score">0</div></div><div id="res-stars" class="res-stars"></div></div>
+    <p id="res-verdict"></p>
+    <div id="res-pieces" class="res-pieces" hidden></div>
+    <div id="res-parts" class="parts"></div>
+    <div id="res-tips-wrap"><h4>Next time</h4><ul id="res-tips"></ul></div>
+    <div class="row">
+      <button id="res-retry" class="ghost-btn">Try again</button>
+      <button id="res-replay" class="ghost-btn">Watch replay</button>
+      <button id="res-next" class="primary">Next</button>
+      <button id="res-close" class="ghost-btn">Back</button>
+    </div>
+  </div>
+</div>
+
+<!-- between pieces in a concert -->
+<div id="interlude" class="results" hidden>
+  <div class="res-card interlude-card">
+    <p class="eyebrow" id="int-eyebrow"></p>
+    <h2 id="int-title"></h2>
+    <p id="int-score"></p>
+    <p class="muted" id="int-next"></p>
+    <div class="row"><button id="int-go" class="primary">Raise the baton</button><button id="int-quit" class="ghost-btn">Leave the concert</button></div>
+  </div>
+</div>
+
+<div id="curtain" class="curtain" aria-hidden="true"><i></i><i></i></div>
+
+<!-- App code. The pose-tracking engine in vendor/ loads on demand when you turn on the camera. -->
+<script src="js/patterns.js"></script>
+<script src="js/music.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/tracker.js"></script>
+<script src="js/session.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/content.js"></script>
+<script src="js/app.js"></script>
+<script src="js/studio.js"></script>
+</body>
+</html>
