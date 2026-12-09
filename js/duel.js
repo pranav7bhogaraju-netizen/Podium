@@ -145,6 +145,7 @@
   function setupMsg() {
     const who = D.them.name;
     if (D.kind === 'local') app.setMsg(`${D.me.name}: press Ready, then give a preparatory beat and the downbeat.`);
+    else if (D.kind === 'ranked') app.setMsg(D.them.ready ? `${who} is ready. Press Ready when you are.` : `Ranked match against ${who} (${D.them.rating}). Press Ready. It starts when you are both ready.`);
     else if (D.kind === 'online') app.setMsg(net.oppReady ? `${who} is ready. Press Ready when you are.` : `Press Ready. The duel starts when you and ${who} are both ready.`);
     else app.setMsg(`Press Ready. After a 3-second count, ${who} and you both start ${D.piece.short}.`);
     setStartLabel('Ready');
@@ -154,6 +155,7 @@
   function leaveStage() {
     if (!D) return;
     if (D.phase === 'playing' || D.phase === 'countdown') forfeit(true);
+    else if (D.kind === 'ranked' && D.phase === 'setup') rkSend({ t: 'leave' });
     stopSessions();
     app.tracker.mouseFrameFn = null;
     $('#duel-hud').hidden = true; $('#duel-count').hidden = true;
@@ -161,6 +163,7 @@
   }
   function stopSessions() {
     for (const side of [D.me, D.them]) if (side.session) { side.session.o.onDone = null; side.session.stop(); side.session = null; }
+    if (D.shadow) { D.shadow.s.o.onDone = null; clearTimeout(D.shadow.s._fermataTimer); }
     clearInterval(D.countTimer);
   }
 
@@ -169,7 +172,15 @@
     if (D.phase === 'done') { rematch(); return; }
     if (D.phase !== 'setup') return;
     if (!app.tracker.mode) { app.toast('Turn on the camera, or choose the mouse, first.'); return; }
+    if (D.kind === 'ranked' && myInput() !== D.input) { app.toast(`This match is for ${INPUT_NAME[D.input].toLowerCase()} players. Switch back to the ${INPUT_NAME[D.input].toLowerCase()}.`); return; }
     D.me.ready = true;
+    if (D.kind === 'ranked') {
+      const lat = app.tracker.mode === 'camera' ? store().settings.latencyMs : 0;
+      rkSend({ t: 'ready', lat, out: app.orch ? app.orch.outputLatency : 0, hand: store().settings.hand });
+      setStartLabel('Waiting…'); $('#btn-start').disabled = true;
+      app.setMsg(`Waiting for ${D.them.name}…`);
+      return;
+    }
     if (D.kind === 'online') {
       link.send({ t: 'ready', input: myInput(), rating: ratingOf(myInput()).r });
       setStartLabel('Waiting…'); $('#btn-start').disabled = true;
@@ -183,6 +194,7 @@
   function countdown() {
     if (D.kind === 'online') D.rated = D.them.input === myInput();
     else if (D.kind === 'bot') D.rated = true;
+    if (D.kind === 'ranked') { D.rated = true; D.shadow = makeShadow(D.piece, D.them.hand || 'right', D.them.lat || 0, D.them.out || 0); D.shadowLastT = -1; D.them.q = []; D.fbuf = []; D.them.status = 'conducting'; }
     D.input = myInput();
     D.phase = 'countdown'; net.oppReady = false;
     app.ensureAudio();
@@ -220,6 +232,7 @@
     D.me.result = { total: r.total, parts: r.parts, tips: r.tips };
     D.me.session = null;
     if (D.kind === 'online') link.send({ t: 'done', total: r.total, parts: r.parts.map((p) => ({ label: p.label, score: p.score, key: p.key })) });
+    if (D.kind === 'ranked') { rkFlush(); rkSend({ t: 'done', total: r.total, parts: r.parts.map((p) => ({ label: p.label, score: p.score, key: p.key })) }); rkReport(); return; }
     if (D.kind === 'local' && D.turn === 1) { passBaton(); return; }
     if (D.them.result) finish();
     else { D.phase = 'waiting'; app.setMsg(`Finished. Waiting for ${D.them.name}…`); }
@@ -227,6 +240,7 @@
   function themDone(res) {
     D.them.result = res; D.them.status = 'finished';
     if (D.them.session && D.kind === 'bot') D.them.session = null;
+    if (D.kind === 'ranked') { rkShadowFinal(); rkReport(); return; }
     if (D.me.result) finish();
   }
 
@@ -236,6 +250,13 @@
     if (D.me.session) { D.me.session.o.onDone = null; D.me.session.stop(); D.me.session = null; }
     D.me.result = { total: 0, parts: [], forfeit: true };
     if (D.kind === 'online') link.send({ t: 'done', total: 0, parts: [], forfeit: true });
+    if (D.kind === 'ranked') {
+      rkSend({ t: 'done', total: 0, parts: [], forfeit: true });
+      if (D.phase === 'countdown' || D.phase === 'setup') rkSend({ t: 'leave' }); else rkReport();
+      D.phase = 'waiting';
+      if (!silent) app.setMsg('You stopped, which counts as a loss. Waiting for the referee…');
+      return;
+    }
     if (D.kind === 'bot' && D.them.session) { D.them.session.o.onDone = null; D.them.session.stop(); D.them.session = null; if (!D.them.result) D.them.result = { total: liveScore(D.bot.s) || 50, parts: [] }; }
     if (wasLocalTurn1) { D.phase = 'done'; if (!silent) app.go('duel'); return; }
     if (!D.them.result) D.them.result = { total: D.them.live || 0, parts: [], unfinished: true };
@@ -262,13 +283,24 @@
   function finish() {
     D.phase = 'done';
     stopSessions();
-    const a = D.me.result, b = D.them.result;
+    const F = D.kind === 'ranked' ? D.final : null;
+    const a = F ? { ...(D.me.result || { parts: [] }), total: F.you.score, forfeit: F.you.forfeit } : D.me.result;
+    const b = F ? { ...(D.them.result || { parts: [] }), total: F.opp.score, forfeit: F.opp.forfeit, unfinished: F.opp.forfeit && !F.you.forfeit } : D.them.result;
     const meName = D.kind === 'local' ? D.me.name : 'You';
     let outcome = a.total > b.total ? 1 : a.total < b.total ? 0 : 0.5;
     if (a.forfeit && !b.forfeit) outcome = 0;
     if (b.unfinished && !a.forfeit) outcome = 1;
+    if (F && F.outcome != null) outcome = F.outcome;
     let ratingLine = '';
-    if (D.kind === 'local') ratingLine = 'Same-computer duels are friendly: no ratings change.';
+    if (F) {
+      if (F.disputed) ratingLine = 'The two apps disagreed about a score by more than 6 points, so this match is not rated. (This can happen with a very unsteady connection.)';
+      else if (!F.rated) ratingLine = 'Neither of you finished, so no ratings change.';
+      else {
+        const lv = levelOf(F.you.after), was = levelOf(F.you.before), dl = F.you.after - F.you.before;
+        ratingLine = `Ranked ${INPUT_NAME[D.input].toLowerCase()} rating ${F.you.before} → ${F.you.after} (${dl >= 0 ? '+' : ''}${dl}). Level ${lv.n}: ${lv.name}.` + (lv.n > was.n ? ' Promoted!' : '');
+        D.levelUp = lv.n > was.n;
+      }
+    } else if (D.kind === 'local') ratingLine = 'Same-computer duels are friendly: no ratings change.';
     else if (b.unfinished && D.kind === 'online') ratingLine = `${D.them.name} left before the end. No ratings change.`;
     else if (D.rated) {
       const oppR = D.kind === 'bot' ? D.botDef.rating : D.them.rating;
@@ -278,13 +310,13 @@
       D.levelUp = lv.n > was.n;
     } else ratingLine = 'Webcam against mouse is a friendly match: no ratings change.';
     const h = store().duelHistory = store().duelHistory || [];
-    h.unshift({ at: Date.now(), kind: D.kind, opp: D.them.name, meName: D.me.name, piece: D.piece.short, me: a.total, them: b.total, outcome, input: D.input, rated: !!D.rated && !b.unfinished && D.kind !== 'local' });
+    h.unshift({ at: Date.now(), kind: D.kind, opp: D.them.name, meName: D.me.name, piece: D.piece.short, me: a.total, them: b.total, outcome, input: D.input, rated: F ? !!F.rated : !!D.rated && !b.unfinished && D.kind !== 'local' });
     h.length = Math.min(h.length, 20);
     app.save();
 
     const winner = outcome === 1 ? meName : outcome === 0 ? D.them.name : null;
-    $('#dr-eyebrow').textContent = `${D.piece.short} · ${D.kind === 'bot' ? D.botDef.level + ' bot' : D.kind === 'online' ? 'Online duel' : 'Same-computer duel'}`;
-    $('#dr-title').textContent = !winner ? 'A draw!' : D.kind === 'local' ? `${winner} wins!` : outcome === 1 ? 'You win!' : `${winner} wins.`;
+    $('#dr-eyebrow').textContent = `${D.piece.short} · ${D.kind === 'bot' ? D.botDef.level + ' bot' : D.kind === 'ranked' ? 'Ranked online' : D.kind === 'online' ? 'Online duel' : 'Same-computer duel'}`;
+    $('#dr-title').textContent = F && F.disputed ? 'Scores disputed' : !winner ? 'A draw!' : D.kind === 'local' ? `${winner} wins!` : outcome === 1 ? 'You win!' : `${winner} wins.`;
     $('#dr-me-name').textContent = meName; $('#dr-them-name').textContent = D.them.name;
     app.countUp($('#dr-me-score'), a.total); app.countUp($('#dr-them-score'), b.total);
     $('#dr-me').classList.toggle('win', outcome === 1); $('#dr-them').classList.toggle('win', outcome === 0);
@@ -301,18 +333,21 @@
         tbl.appendChild(tr);
       }
     }
-    $('#dr-note').textContent = a.forfeit ? 'You stopped before the end, which counts as a loss.' : b.unfinished ? `${D.them.name} did not finish.` : '';
+    $('#dr-note').textContent = a.forfeit ? 'You stopped before the end, which counts as a loss.' : b.unfinished ? `${D.them.name} did not finish.` : F && F.you.flagged ? `${D.them.name}'s app scored you ${F.you.check}, not ${F.you.score}.` : F && F.opp.flagged ? `Your app scored ${D.them.name} ${F.opp.check}, not ${F.opp.score}.` : '';
     $('#dr-rating').textContent = ratingLine;
     $('#dr-rating').classList.toggle('up', !!D.levelUp);
     $('#dr-rematch').hidden = D.kind === 'online' && (!link || link.state !== 'open');
+    $('#dr-rematch').textContent = D.kind === 'ranked' ? 'Find another match' : 'Rematch';
     const box = $('#duel-res'); box.hidden = false; box.classList.remove('show'); void box.offsetWidth; box.classList.add('show');
     if (app.orch) app.orch.applause(outcome === 1 ? 0.9 : outcome === 0.5 ? 0.5 : 0.25, outcome === 1 ? 5 : 3);
-    setStartLabel('Rematch'); $('#btn-stop').hidden = true; app.setMsg('');
+    setStartLabel(D.kind === 'ranked' ? 'Find another' : 'Rematch'); $('#btn-stop').hidden = true; app.setMsg('');
+    if (F) rkFetchMe();
   }
 
   function rematch() {
     $('#duel-res').hidden = true;
     const kind = D.kind;
+    if (kind === 'ranked') { app.go('duel'); rkFind(); return; }
     if (kind === 'online') { link.send({ t: 'rematch' }); }
     const extra = kind === 'bot' ? { botDef: D.botDef } : kind === 'local' ? { names: D.names, turn: 1 } : {};
     const piece = D.piece;
@@ -340,6 +375,10 @@
         if (D.kind === 'online') link.send({ t: 'b', x: r3(ic.x), y: r3(ic.y), c: f.c, l: f.l });
       }
       if (D.kind === 'online' && s && s.visible && now - (D.lastSend || 0) > 33) { D.lastSend = now; link.send({ t: 'f', x: r3(s.x), y: r3(s.y) }); }
+      if (D.kind === 'ranked' && s && D.phase === 'playing') {
+        D.fbuf.push(s.visible ? [Math.round((s.t - D.t0) * 10) / 10, r3(s.x), r3(s.y)] : [Math.round((s.t - D.t0) * 10) / 10]);
+        if (now - (D.lastSend || 0) > 100) rkFlush();
+      }
     }
     if (now - (D.lastLive || 0) > 600) {
       D.lastLive = now;
@@ -353,6 +392,7 @@
         if (D.kind === 'online') link.send({ t: 'live', s: me.live, bar: me.bar, st: me.session.state });
       }
       if (D.kind === 'bot' && th.session) { th.live = liveScore(th.session) ?? th.live; th.bar = th.session.info().bar || 0; }
+      if (D.kind === 'ranked' && D.shadow && !th.result) { th.live = liveScore(D.shadow.s) ?? th.live; th.bar = D.shadow.s.info().bar || th.bar || 0; }
     }
     // the opponent
     if (D.kind === 'bot' && th.session && D.phase !== 'setup') {
@@ -367,6 +407,13 @@
       while (th.recI < th.rec.length && th.rec[th.recI].t <= el) {
         const q = th.rec[th.recI++];
         if (q.beat) th.flashes.push({ t: now, x: q.x, y: q.y, ...q.beat }); else th.trail.push({ t: now, x: q.x, y: q.y });
+      }
+    }
+    if (D.kind === 'ranked' && th.q) {
+      while (th.q.length && th.q[0].at <= now) {
+        const q = th.q.shift();
+        if (q.x != null) th.trail.push({ t: now, x: q.x, y: q.y });
+        if (q.beat) th.flashes.push({ t: now, x: q.ix, y: q.iy, ...q.beat });
       }
     }
     trim(th.trail, now);
@@ -393,7 +440,7 @@
     const mm = mapFor(L, hand, meter), tm = mapFor(R, D.them.hand || 'right', meter);
     const myInfo = D.me.session ? D.me.session.info() : null;
     side(g, mm, D.me, col.brass, myInfo, now, col);
-    side(g, tm, D.them, col.ghost, D.them.session ? D.them.session.info() : null, now, col);
+    side(g, tm, D.them, col.ghost, D.them.session ? D.them.session.info() : D.shadow && D.kind === 'ranked' ? D.shadow.s.info() : null, now, col);
     if (D.kind === 'local' && D.turn === 1) { g.fillStyle = col.muted || '#a69fb2'; g.font = `15px ${col.font}`; g.textAlign = 'center'; g.fillText(`${D.them.name} waits for their turn`, R.x + R.w / 2, R.y + R.h / 2); }
   }
   function side(g, m, who, color, info, now, col) {
@@ -444,9 +491,9 @@
       $(`#dh-${k}-prog`).style.width = Math.round(100 * clamp((who.result ? total : who.bar || 0) / total, 0, 1)) + '%';
     };
     const inp = myInput();
-    put('me', D.me, D.kind === 'local' ? 'conducting now' : `${INPUT_NAME[inp]} · ${ratingOf(inp).r}`);
+    put('me', D.me, D.kind === 'local' ? 'conducting now' : D.kind === 'ranked' ? `${INPUT_NAME[D.input]} · ranked ${D.myRating}` : `${INPUT_NAME[inp]} · ${ratingOf(inp).r}`);
     const ts = D.kind === 'bot' ? `${D.botDef.level} bot · ${D.botDef.rating}`
-      : D.kind === 'online' ? `${INPUT_NAME[D.them.input] || '…'} · ${D.them.rating ?? '…'}${D.them.status ? ' · ' + D.them.status : ''}`
+      : D.kind === 'online' || D.kind === 'ranked' ? `${INPUT_NAME[D.them.input] || '…'} · ${D.kind === 'ranked' ? 'ranked ' : ''}${D.them.rating ?? '…'}${D.them.status ? ' · ' + D.them.status : ''}`
         : D.turn === 2 ? 'replay of their turn' : 'next up';
     const hideTheirScore = D.kind === 'local' && D.turn === 2 && !D.me.result;
     put('them', hideTheirScore ? { ...D.them, live: null, result: null, bar: 0 } : D.them, ts);
@@ -494,7 +541,7 @@
       case 'b': if (D && D.kind === 'online' && isFinite(m.x)) D.them.flashes.push({ t: performance.now(), x: +m.x, y: +m.y, c: ['good', 'warn', 'ghost', 'brass'].includes(m.c) ? m.c : 'good', l: String(m.l || '').slice(0, 8) }); break;
       case 'live': if (D && D.kind === 'online') { D.them.live = m.s == null ? D.them.live : clamp(+m.s, 0, 100); D.them.bar = clamp(+m.bar || 0, 0, 999); D.them.status = m.st === 'waiting' ? 'starting' : 'conducting'; } break;
       case 'done':
-        if (D && D.kind === 'online' && !D.them.result) {
+        if (D && (D.kind === 'online' || D.kind === 'ranked') && !D.them.result) {
           const parts = Array.isArray(m.parts) ? m.parts.slice(0, 12).map((p) => ({ label: String(p.label || '').slice(0, 30), score: clamp(+p.score || 0, 0, 1), key: String(p.key || '') })) : [];
           themDone({ total: clamp(Math.round(+m.total || 0), 0, 100), parts, forfeit: !!m.forfeit });
           if (!D.me.result && D.phase === 'playing') app.toast(`${D.them.name} has finished.`);
@@ -531,6 +578,185 @@
     catch (e) { setNetStatus(e.message.includes('code') ? e.message : 'That does not look like an invite code. Paste the whole line, starting with PODIUM-DUEL-1.', true); }
   }
   async function copy(id) { const ta = $(id); ta.select(); try { await navigator.clipboard.writeText(ta.value); app.toast('Copied.'); } catch (e) { try { document.execCommand('copy'); app.toast('Copied.'); } catch (e2) { app.toast('Select it and copy with Ctrl+C / Cmd+C.'); } } }
+
+  // ------------------------------------------------------------ ranked online (the Podium server)
+  // The server pairs strangers by rating, relays the duel, and keeps ranked
+  // ratings. Each app re-scores its opponent from the baton positions it
+  // receives (the "shadow" session below); the server compares that with the
+  // score the opponent claims. See server/README.md.
+  const serverUrl = () => String(((window.Podium.CONFIG || {}).server) || '').trim().replace(/\/+$/, '');
+  const rk = { ws: null, state: 'off', me: null, board: null, timer: null, since: 0, status: '', bad: false };
+  function rkToken() {
+    const st = store();
+    if (!/^[0-9a-f]{64}$/.test(st.rankToken || '')) { const b = new Uint8Array(32); crypto.getRandomValues(b); st.rankToken = [...b].map((x) => x.toString(16).padStart(2, '0')).join(''); app.save(); }
+    return st.rankToken;
+  }
+  function rkStatus(t, bad) { rk.status = t; rk.bad = !!bad; const el = $('#rk-status'); if (el) { el.textContent = t; el.classList.toggle('bad', !!bad); } }
+  function rkSend(o) { if (rk.ws && rk.ws.readyState === 1) rk.ws.send(JSON.stringify(o)); }
+  async function rkGet(path) { const r = await fetch(serverUrl() + path, { cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }
+  async function rkFetchMe() { if (!serverUrl()) return; try { rk.me = await rkGet('/api/me?token=' + rkToken()); renderRanked(); } catch (e) { if (rk.state === 'off') rkStatus('Could not reach the ranked server. Check your internet connection.', true); } }
+  async function rkFetchBoard() { if (!serverUrl()) return; try { rk.board = await rkGet('/api/top?input=' + myInput()); renderRanked(); } catch (e) { /* offline */ } }
+  function rkConnect() {
+    return new Promise((res, rej) => {
+      if (rk.ws && rk.ws.readyState === 1) return res();
+      const ws = new WebSocket(serverUrl().replace(/^http/, 'ws') + '/ws?token=' + rkToken());
+      rk.ws = ws;
+      ws.onopen = () => { rk.state = 'idle'; res(); };
+      ws.onerror = () => rej(new Error('connect'));
+      ws.onclose = (e) => {
+        if (rk.ws !== ws) return;
+        rk.ws = null; clearInterval(rk.timer); const was = rk.state; rk.state = 'off';
+        if (D && D.kind === 'ranked' && !D.left && D.phase !== 'done') { app.toast('Lost the connection to the ranked server.'); if (D.phase === 'playing') forfeit(true); D.phase = 'done'; app.go('duel'); }
+        if (was === 'queued') rkStatus(e.reason || 'Lost the connection to the ranked server.', true);
+        renderRanked();
+      };
+      ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } rkMsg(m); };
+    });
+  }
+  async function rkFind() {
+    if (!serverUrl() || rk.state === 'queued') return;
+    if (!app.tracker.mode && !store().settings.input) { app.toast('Choose the webcam or the mouse first (Settings).'); return; }
+    rkStatus('Connecting to the ranked server…'); renderRanked();
+    try { await rkConnect(); } catch (e) { rkStatus('Could not reach the ranked server. Check your internet connection.', true); renderRanked(); return; }
+    rkSend({ t: 'queue', input: myInput(), name: myName(), hand: store().settings.hand });
+    rk.state = 'queued'; rk.since = Date.now(); clearInterval(rk.timer);
+    rk.timer = setInterval(() => {
+      if (rk.state !== 'queued') { clearInterval(rk.timer); return; }
+      rkSend({ t: 'ping' });
+      if (!rk.lonely) rkStatus(`Searching for a ${INPUT_NAME[myInput()].toLowerCase()} player near your rating… ${Math.round((Date.now() - rk.since) / 1000)} s`);
+    }, 3000);
+    rk.lonely = false; renderRanked();
+  }
+  function rkCancel() { rkSend({ t: 'unqueue' }); rk.state = 'idle'; clearInterval(rk.timer); rkStatus('Stopped searching.'); renderRanked(); }
+  function rkMsg(m) {
+    switch (m.t) {
+      case 'queued': rkStatus(`Searching for a ${INPUT_NAME[m.input].toLowerCase()} player near your rating (${m.rating})…`); break;
+      case 'lonely': rk.lonely = true; rkStatus('Nobody near your rating is searching right now. You can keep waiting (you will be matched as soon as someone turns up) or face a bot meanwhile.'); break;
+      case 'matched': rkMatched(m); break;
+      case 'cancelled':
+        rk.state = 'idle';
+        if (D && D.kind === 'ranked' && !D.left && D.phase !== 'done') { D.phase = 'done'; app.toast('The match was called off before it started. No ratings change.'); app.go('duel'); }
+        rkStatus('The last match was called off before it started.'); renderRanked(); break;
+      case 'ready':
+        if (D && D.kind === 'ranked') {
+          D.them.ready = true; D.them.status = 'ready';
+          D.them.lat = clamp(+m.lat || 0, 0, 250); D.them.out = clamp(+m.out || 0, 0, 0.5); D.them.hand = m.hand === 'left' ? 'left' : 'right';
+          if (D.phase === 'setup' && !D.me.ready) setupMsg();
+        }
+        break;
+      case 'go': if (D && D.kind === 'ranked' && !D.left && D.phase === 'setup' && D.me.ready) countdown(); break;
+      case 'fb': rkFrames(m.f); break;
+      case 'done': if (D && D.kind === 'ranked') onNet(m); break;
+      case 'oppleft':
+        if (D && D.kind === 'ranked' && !D.them.result) {
+          D.them.result = { total: 0, parts: [], forfeit: true }; D.them.status = 'left';
+          if (!D.left && D.phase === 'playing') app.toast(`${D.them.name} left the match. Finish the piece to collect the win.`);
+          rkReport();
+        }
+        break;
+      case 'final':
+        rk.state = 'idle'; rkStatus('');
+        if (D && D.kind === 'ranked' && !D.left) { D.final = m; finish(); }
+        else rkFetchMe();
+        break;
+      case 'error': rkStatus('The server said: ' + String(m.error || 'error'), true); break;
+    }
+  }
+  function rkMatched(m) {
+    clearInterval(rk.timer); rk.state = 'match';
+    rkStatus(`Matched with ${m.opp.name}.`);
+    if (D && !D.left && app.currentView() === 'lesson') { rkSend({ t: 'leave' }); return; } // busy on another podium
+    const opp = m.opp || {};
+    D = newDuel('ranked');
+    D.piece = pieceById(m.piece); D.input = m.input; D.myRating = m.you.rating;
+    Object.assign(D.them, { name: cleanName(opp.name), input: opp.input, rating: opp.rating, hand: opp.hand === 'left' ? 'left' : 'right', ready: false, q: [] });
+    app.toast(`Matched with ${D.them.name} (${D.them.rating}). Piece: ${D.piece.short}.`);
+    openStage();
+  }
+  const cleanName = (n) => String(n || 'Conductor').replace(/[\u0000-\u001f]/g, '').slice(0, 24);
+  function rkFlush() {
+    if (!D || !D.fbuf || !D.fbuf.length) return;
+    D.lastSend = performance.now();
+    rkSend({ t: 'fb', f: D.fbuf }); D.fbuf = [];
+  }
+
+  // The shadow: a silent Session that re-scores the opponent from their baton
+  // positions on a virtual clock (t = ms since they started).
+  function makeShadow(piece, hand, latMs, outLat) {
+    const vo = { now: 0, outputLatency: outLat || 0, play() {}, setDynamic() {}, releaseHeld() {}, panic() {}, setClickVolume() {} };
+    const s = new Session({ orch: vo, mode: 'lead', piece, hand, scoreDynamics: true, latencyMs: 0 });
+    s.toAudioTime = (t) => t / 1000 - latMs / 1000;
+    const sh = { s, vo, T: 0, total: null };
+    s.o.onDone = (r) => { sh.total = r.total; };
+    s.start(); clearInterval(s._timer); s._timer = null;
+    return sh;
+  }
+  function shadowAdvance(sh, T) {
+    while (sh.T + 0.025 <= T) { sh.T += 0.025; sh.vo.now = sh.T; if (sh.s.state !== 'done') sh.s.tick(); }
+    sh.vo.now = Math.max(sh.T, T);
+  }
+  function rkFrames(f) {
+    if (!D || D.kind !== 'ranked' || !D.shadow || !Array.isArray(f)) return;
+    const now = performance.now(), sh = D.shadow;
+    for (const q of f.slice(0, 120)) {
+      if (!Array.isArray(q)) continue;
+      const t = +q[0]; if (!isFinite(t) || t < D.shadowLastT || t > 15 * 60000) continue;
+      D.shadowLastT = t;
+      const vis = q.length >= 3 && isFinite(q[1]) && isFinite(q[2]);
+      const x = vis ? clamp(+q[1], -5, 5) : null, y = vis ? clamp(+q[2], -5, 5) : null;
+      shadowAdvance(sh, t / 1000);
+      let ic = null;
+      if (sh.s.state !== 'done') ic = sh.s.onSample(vis ? { t, x, y, visible: true } : { t, visible: false });
+      D.them.q.push({ at: Math.max(now, (D.t0 || now) + t + 250), x, y, beat: ic && !ic.cueEvent ? beatFlash(ic, sh.s.meter) : null, ix: ic && ic.x, iy: ic && ic.y });
+    }
+  }
+  // The opponent says they are done: everything they sent has arrived, so let
+  // the shadow run out its clock and read its score.
+  function rkShadowFinal() {
+    const sh = D && D.shadow; if (!sh || sh.done) return;
+    sh.done = true;
+    if (D.them.result && D.them.result.forfeit) { sh.final = null; return; }
+    const s = sh.s;
+    for (let k = 0; k < 2400 && s.state !== 'done'; k++) {
+      if (s.state === 'fermata' && sh.T - s.fermataAt > 12) { clearTimeout(s._fermataTimer); s.cutoff = { held: sh.T - s.fermataAt, clean: false }; s.state = 'ending'; s.endAt = sh.T + 1.5; }
+      shadowAdvance(sh, sh.T + 0.025);
+    }
+    clearTimeout(s._fermataTimer);
+    if (sh.total == null) { try { sh.total = s.results().total; } catch (e) { sh.total = null; } }
+    sh.final = sh.total;
+  }
+  function rkReport() {
+    if (!D || D.kind !== 'ranked' || D.reported || !D.me.result) return;
+    if (!D.them.result && !D.me.result.forfeit) { D.phase = 'waiting'; app.setMsg(`Finished. Waiting for ${D.them.name}…`); return; }
+    if (D.shadow && !D.shadow.done && D.them.result) rkShadowFinal();
+    D.reported = true; D.phase = 'waiting';
+    const opp = !D.them.result || D.them.result.forfeit || !D.shadow ? null : D.shadow.final;
+    rkSend({ t: 'result', me: D.me.result.forfeit ? null : D.me.result.total, opp, forfeit: !!D.me.result.forfeit });
+    app.setMsg('Both finished. The referee is checking the scores…');
+  }
+  function renderRanked() {
+    const on = !!serverUrl();
+    $('#rk-off').hidden = on; $('#rk-on').hidden = !on;
+    if (!on) { $('#rk-off').textContent = 'Ranked play needs a Podium server, and none is set up in this copy. Whoever runs this copy can set one up: see server/README.md. Everything else here works without it.'; $('#rk-ratings').innerHTML = ''; return; }
+    const rr = $('#rk-ratings'); rr.innerHTML = '';
+    for (const inp of ['camera', 'mouse']) {
+      const R = rk.me && rk.me.ratings ? rk.me.ratings[inp] : null;
+      const d = document.createElement('div'); d.className = 'rk-r' + (myInput() === inp ? ' active' : '');
+      d.innerHTML = '<span></span><b></b><small></small>';
+      $('span', d).textContent = `Ranked ${INPUT_NAME[inp].toLowerCase()}`;
+      $('b', d).textContent = R ? R.rating : '–';
+      $('small', d).textContent = R ? (R.games ? `${levelOf(R.rating).name} · ${R.won}–${R.lost}–${R.drawn}` : 'No ranked games yet') : 'Not loaded';
+      rr.appendChild(d);
+    }
+    $('#rk-find').hidden = rk.state === 'queued'; $('#rk-cancel').hidden = rk.state !== 'queued';
+    $('#rk-find').textContent = `Find a ${INPUT_NAME[myInput()].toLowerCase()} match`;
+    rkStatus(rk.status, rk.bad);
+    const bl = $('#rk-board'); bl.innerHTML = '';
+    const pl = rk.board && rk.board.players || [];
+    for (const p of pl) { const li = document.createElement('li'); li.textContent = cleanName(p.name); const sp = document.createElement('span'); sp.textContent = `${p.rating} · ${p.games} games`; li.appendChild(sp); bl.appendChild(li); }
+    if (!pl.length) { const li = document.createElement('li'); li.textContent = rk.board ? 'Nobody yet. Be the first!' : 'Not loaded.'; bl.appendChild(li); }
+    $('#rk-board-wrap summary').textContent = `Leaderboard (${INPUT_NAME[myInput()].toLowerCase()})`;
+  }
 
   // ------------------------------------------------------------ starting duels
   function startBot(def) {
@@ -590,6 +816,8 @@
     }
     $('#d-history-wrap').hidden = !hl.children.length;
     updateOnlineUI();
+    renderRanked();
+    if (serverUrl() && !render.fetched) { render.fetched = true; rkFetchMe(); rkFetchBoard(); setTimeout(() => { render.fetched = false; }, 20000); }
   }
 
   function init() {
@@ -610,6 +838,8 @@
     $('#d-online-go').addEventListener('click', startOnline);
     $('#d-disconnect').addEventListener('click', () => { if (link) link.close(); setNetStatus('Disconnected.'); updateOnlineUI(); });
     $('#dr-rematch').addEventListener('click', rematch);
+    $('#rk-find').addEventListener('click', rkFind);
+    $('#rk-cancel').addEventListener('click', rkCancel);
     $('#dr-close').addEventListener('click', () => { $('#duel-res').hidden = true; app.go('duel'); });
     $('#dp-go').addEventListener('click', secondTurn);
     $('#dp-quit').addEventListener('click', () => { $('#duel-pass').hidden = true; app.go('duel'); });
@@ -629,6 +859,6 @@
   }
   const active = () => !!D && !D.left && app.currentView() === 'lesson';
 
-  window.Podium.Duel = { init, render, frame, leave: leaveStage, active, BOTS, levelOf, LEVELS, ratingOf, get state() { return D; }, _liveScore: liveScore, _makeBot: makeBot, _botSample: botSample };
+  window.Podium.Duel = { _rk: rk, _makeShadow: makeShadow, init, render, frame, leave: leaveStage, active, BOTS, levelOf, LEVELS, ratingOf, get state() { return D; }, _liveScore: liveScore, _makeBot: makeBot, _botSample: botSample };
   init();
 })();

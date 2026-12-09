@@ -1,0 +1,12 @@
+# Podium ranked server (Cloudflare Workers). Deploy with: npx wrangler deploy
+name = "podium-ranked"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+[[durable_objects.bindings]]
+name = "HALL"
+class_name = "Hall"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hall"]

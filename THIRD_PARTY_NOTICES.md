@@ -34,10 +34,12 @@ SHA-256 checksums of the original binaries are in `vendor/mediapipe/SHA256SUMS.t
 
 - Python 3 (PSF License): only used by the optional `start-*` launcher scripts, which run Python's built-in `http.server` on 127.0.0.1.
 
-## 5. Optional network service (online duels only)
+## 5. Optional network services (online duels only)
 
 - **Google public STUN server** (`stun:stun.l.google.com:19302`), operated by Google LLC. Used only when you start or join an online duel with "Connect across the internet" ticked. Each browser asks it for its own public internet address, so the two browsers can connect directly. No game data, names or scores are sent to it, but it necessarily sees your IP address. Governed by Google's terms and privacy policy. Untick the option to avoid it (duels then work only on the same local network).
 - The direct connection itself uses your browser's built-in WebRTC; nothing is bundled for it.
+- **Cloudflare Workers** (Cloudflare, Inc.), ranked duels only, and only if a server address is set in `js/config.js`. Runs Podium's own server code from `server/` (MIT, written for this project) on the Cloudflare account of whoever hosts this copy of Podium. It receives the data listed in README.md under "How ranked duels connect", and necessarily sees your IP address. It stores a random player ID, your conductor name, ranked ratings and win/loss counts. Governed by Cloudflare's terms and privacy policy.
+- **Wrangler 4.160.0** (Cloudflare's command-line tool, MIT OR Apache-2.0): used only by the person deploying the server, installed with `npm install` inside `server/`. Not shipped and not needed to use the app.
 
 ## 6. Music
 

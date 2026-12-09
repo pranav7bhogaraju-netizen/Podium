@@ -168,19 +168,32 @@
       <div class="duel-opts">
         <label class="field"><span>Your conductor name</span><input id="d-name" maxlength="24" placeholder="You"></label>
         <label class="field"><span>Piece</span><select id="d-piece"></select><small id="d-piece-note" class="muted"></small></label>
-        <p class="fine">Ratings are kept separately for webcam and mouse, because the mouse is much easier. Webcam against mouse is always a friendly, unrated duel.</p>
+        <p class="fine">Ratings are kept separately for webcam and mouse, because the mouse is much easier. Webcam against mouse is always a friendly, unrated duel. The levels on the left are your practice ratings (bots and friends), kept in this browser; ranked ratings are kept by the server.</p>
+      </div>
+    </div>
+    <div id="ranked" class="mode-card ranked-card" style="--i:0">
+      <div class="ranked-head">
+        <div><h3>Ranked online</h3>
+          <p class="muted">Get paired with a stranger of a similar rating who uses the same input as you. Ratings live on the Podium server, and each app double-checks the other’s score.</p></div>
+        <div id="rk-ratings" class="rk-ratings"></div>
+      </div>
+      <div id="rk-off" class="fine" hidden></div>
+      <div id="rk-on">
+        <div class="row"><button id="rk-find" class="primary">Find a match</button><button id="rk-cancel" class="ghost-btn" hidden>Stop searching</button></div>
+        <p id="rk-status" class="fine net-status" role="status"></p>
+        <details id="rk-board-wrap" class="rk-board"><summary>Leaderboard</summary><ol id="rk-board"></ol></details>
       </div>
     </div>
     <div class="duel-modes">
-      <div class="mode-card" style="--i:0">
+      <div class="mode-card" style="--i:1">
         <h3>Against a bot</h3>
         <p class="muted">Bots conduct for real and are judged exactly like you. Rated.</p>
         <div id="d-bots" class="bots"></div>
         <button id="d-bot-go" class="primary">Face the bot</button>
       </div>
-      <div class="mode-card" style="--i:1">
+      <div class="mode-card" style="--i:2">
         <h3>A friend online</h3>
-        <p class="muted">Your two browsers connect directly; there is no game server. Swap two codes by chat, text or email.</p>
+        <p class="muted">Your two browsers connect directly, with no server in between. Swap two codes by chat, text or email.</p>
         <div class="row"><button id="d-host" class="ghost-btn">Invite a friend</button><button id="d-join" class="ghost-btn">I have an invite code</button></div>
         <label class="check fine"><input id="d-stun" type="checkbox" checked> Connect across the internet (asks Google’s public STUN server for your address; untick for the same Wi-Fi only)</label>
         <div id="d-host-box" class="netbox" hidden>
@@ -207,7 +220,7 @@
           <div class="row"><button id="d-online-go" class="primary">Go to the podium</button><button id="d-disconnect" class="linkish">Disconnect</button></div>
         </div>
       </div>
-      <div class="mode-card" style="--i:2">
+      <div class="mode-card" style="--i:3">
         <h3>Same computer</h3>
         <p class="muted">Take turns in front of one camera or mouse. The first player’s baton is replayed beside the second. Friendly, unrated.</p>
         <label class="field"><span>First conductor</span><input id="d-p1" maxlength="24" placeholder="Player 1"></label>
@@ -383,6 +396,7 @@
 <script src="js/content.js"></script>
 <script src="js/app.js"></script>
 <script src="js/studio.js"></script>
+<script src="js/config.js"></script>
 <script src="js/net.js"></script>
 <script src="js/duel.js"></script>
 </body>
