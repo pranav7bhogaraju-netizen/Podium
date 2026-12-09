@@ -132,7 +132,8 @@
       const now = performance.now();
       if (this.mode === 'mouse') {
         const f = this.frame, O = window.Podium.Patterns.ORIGIN;
-        f.sw = H / 3.4; f.cx = W / 2 - (this.hand === 'left' ? -O[0] : O[0]) * f.sw; f.cy = H / 2 - (O[1] + 0.45) * f.sw;
+        if (this.mouseFrameFn) Object.assign(f, this.mouseFrameFn(W, H));
+        else { f.sw = H / 3.4; f.cx = W / 2 - (this.hand === 'left' ? -O[0] : O[0]) * f.sw; f.cy = H / 2 - (O[1] + 0.45) * f.sw; }
         const m = this._mouse;
         if (!m) return null;
         const fresh = m !== this._lastMouse;

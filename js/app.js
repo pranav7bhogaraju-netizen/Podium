@@ -92,6 +92,7 @@
   let currentView = 'title';
   function show(view) {
     if (currentView === 'studio' && view !== 'studio' && window.Podium.Studio) window.Podium.Studio.stop();
+    if (currentView === 'lesson' && view !== 'lesson') { if (window.Podium.Duel) window.Podium.Duel.leave(); document.body.classList.remove('duel-mode'); }
     if (currentView === 'lesson' && view !== 'lesson') { stopSession(); endReplay(true); concert = null; $('#results').hidden = true; $('#interlude').hidden = true; }
     currentView = view;
     $$('.view').forEach((v) => { v.hidden = v.id !== view; });
@@ -107,6 +108,7 @@
     if (view === 'practice') syncPractice();
     if (view === 'settings') renderSettings();
     if (view === 'studio' && window.Podium.Studio) window.Podium.Studio.render();
+    if (view === 'duel' && window.Podium.Duel) window.Podium.Duel.render();
     window.scrollTo(0, 0);
   }
   function go(view) {
@@ -150,6 +152,7 @@
     challenges: '<path d="M18 3 8 18h7l-2 11 11-16h-7z"/>',
     season: '<path d="M4 10h24v4a3 3 0 0 0 0 6v4H4v-4a3 3 0 0 0 0-6z"/><path d="M12 10v14" stroke-dasharray="2 2"/>',
     practice: '<path d="M10 28 14 4h4l4 24z"/><path d="M16 22 24 9"/>',
+    duel: '<path d="M5 27 21 5"/><path d="M27 27 11 5"/><circle cx="5" cy="27" r="2"/><circle cx="27" cy="27" r="2"/>',
     studio: '<path d="M6 26c4-1 6-3 8-6l10-13 2 2-12 13c-2 2-5 4-8 4z"/><path d="M5 29h12"/>',
   };
   function renderLobby() {
@@ -161,6 +164,7 @@
       { key: 'ambidextrous', go: () => { courseTrack = 'ambidextrous'; go('course'); }, t: 'Ambidextrous', s: 'Use both hands: mirroring, independence, cueing sections and shaping dynamics with your free hand.', p: `${starsOf(A)} / ${A.length * 3} ★`, ok: open.ambidextrous(), lock: 'Unlocks after “Conducting in 4”' },
       { key: 'challenges', go: () => go('challenges'), t: 'Challenges', s: 'Runaway and sleepy orchestras, tempo changes, roller-coaster dynamics, surprise fermatas.', p: `${starsOf(C)} / ${C.length * 3} ★`, ok: open.challenges(), lock: 'Unlocks after your first Lead lesson' },
       { key: 'season', go: () => go('season'), t: 'Concert season', s: 'Four concerts, from an 80-seat village hall to a festival crowd of 2,400.', p: `${starsOf(S)} / ${S.length * 3} ★`, ok: open.season(), lock: 'Unlocks after the Largo (lesson 11)' },
+      { key: 'duel', go: () => go('duel'), t: 'Duels', s: 'Conduct head to head against a bot or a friend. See their baton beside yours; the better score wins.', p: (() => { const D = window.Podium.Duel; if (!D) return ''; const inp = tracker.mode || store.settings.input || 'camera'; const r = D.ratingOf(inp).r, lv = D.levelOf(r); return `Lv ${lv.n} ${lv.name} · ${r}`; })(), ok: true },
       { key: 'studio', go: () => go('studio'), t: 'The studio', s: 'Make your own edition of a piece: your dynamics, tempo changes, fermatas and ending. Then conduct it.', p: (() => { const n = Object.keys(store.editions || {}).length; return n ? `${n} edition${n > 1 ? 's' : ''}` : ''; })(), ok: true },
       { key: 'practice', go: () => go('practice'), t: 'Practice room', s: 'Any piece or drill, any tempo. No stars, no pressure.', p: '', ok: true },
     ];
@@ -280,6 +284,19 @@
   const resolvePiece = (lv) => lv.pieceObj ? lv.pieceObj() : lv.piece ? Content.piece(lv.piece) : null;
   const meterOf = (lv, piece) => piece ? piece.meter : lv.meter;
   function pieceLine(p, tempo) { return `${p.title}, ${p.composer} (${p.year}) · in ${p.meter}${p.compound ? ' (6/8)' : ''} · ${tempo || p.tempo} BPM`; }
+
+  function openDuelStage() {
+    return FX.curtain(() => {
+      current = { level: { kind: 'duel', title: 'Duel', teach: [] }, from: 'duel', piece: null };
+      stopSession(); endReplay(true);
+      show('lesson');
+      document.body.classList.add('duel-mode');
+      flashes.length = 0; trail.length = 0; place = null;
+      $('#results').hidden = true; $('#interlude').hidden = true;
+      $('#btn-stop').hidden = true;
+      requestAnimationFrame(resizeCanvas);
+    });
+  }
 
   function openLesson(level, from) {
     return FX.curtain(() => {
@@ -561,7 +578,7 @@
   let colors = null, lastHud = {};
   function readColors() {
     const c = getComputedStyle(document.documentElement);
-    colors = { ghost: c.getPropertyValue('--ghost').trim(), brass: c.getPropertyValue('--brass').trim(), good: c.getPropertyValue('--good').trim(), warn: c.getPropertyValue('--warn').trim(), ink: c.getPropertyValue('--ink').trim(), font: c.getPropertyValue('--font-ui').trim() };
+    colors = { ghost: c.getPropertyValue('--ghost').trim(), brass: c.getPropertyValue('--brass').trim(), good: c.getPropertyValue('--good').trim(), warn: c.getPropertyValue('--warn').trim(), ink: c.getPropertyValue('--ink').trim(), muted: c.getPropertyValue('--muted').trim(), line: c.getPropertyValue('--line').trim(), font: c.getPropertyValue('--font-ui').trim() };
   }
   function resizeCanvas() {
     const dpr = devicePixelRatio || 1;
@@ -735,6 +752,11 @@
   function loop() {
     if (!colors) readColors();
     const s = tracker.update();
+    if (currentView === 'lesson' && window.Podium.Duel && window.Podium.Duel.active()) {
+      window.Podium.Duel.frame(s);
+      drawPitCanvas($('#pit'), { floor: 0 });
+      requestAnimationFrame(loop); return;
+    }
     if (s && s.visible) trail.push({ t: performance.now(), x: s.x, y: s.y });
     if (s && !s.visible && tracker.mode === 'camera') trail.length = 0;
     if (session) {
@@ -851,6 +873,6 @@
     requestAnimationFrame(() => { resizeCanvas(); loop(); });
   }
 
-  window.Podium.App = { store, save, levels: { F, A, C, S }, go, openLesson, startConcert, ensureAudio, toast: flashToast, get orch() { return orch; }, get session() { return session; } };
+  window.Podium.App = { store, save, levels: { F, A, C, S }, go, openLesson, openDuelStage, startConcert, ensureAudio, toast: flashToast, tracker, setMsg, countUp: FX.countUp, currentView: () => currentView, get colors() { return colors; }, get orch() { return orch; }, get session() { return session; } };
   init();
 })();

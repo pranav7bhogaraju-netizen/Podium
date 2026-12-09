@@ -15,6 +15,7 @@
     <button data-view="challenges">Challenges</button>
     <button data-view="season">Season</button>
     <button data-view="studio">Studio</button>
+    <button data-view="duel">Duel</button>
     <button data-view="practice">Practice</button>
     <button data-view="settings">Settings</button>
   </nav>
@@ -158,6 +159,65 @@
     </div>
   </section>
 
+  <!-- duel lobby -->
+  <section id="duel" class="view" hidden>
+    <div class="page-head"><div><p class="eyebrow">Duels</p><h2>Face another conductor</h2>
+      <p class="muted">You both lead the same piece at the same time. You see each other’s baton, never each other’s camera. The better score wins.</p></div></div>
+    <div class="duel-top">
+      <div id="rank-card" class="rank-card"></div>
+      <div class="duel-opts">
+        <label class="field"><span>Your conductor name</span><input id="d-name" maxlength="24" placeholder="You"></label>
+        <label class="field"><span>Piece</span><select id="d-piece"></select><small id="d-piece-note" class="muted"></small></label>
+        <p class="fine">Ratings are kept separately for webcam and mouse, because the mouse is much easier. Webcam against mouse is always a friendly, unrated duel.</p>
+      </div>
+    </div>
+    <div class="duel-modes">
+      <div class="mode-card" style="--i:0">
+        <h3>Against a bot</h3>
+        <p class="muted">Bots conduct for real and are judged exactly like you. Rated.</p>
+        <div id="d-bots" class="bots"></div>
+        <button id="d-bot-go" class="primary">Face the bot</button>
+      </div>
+      <div class="mode-card" style="--i:1">
+        <h3>A friend online</h3>
+        <p class="muted">Your two browsers connect directly; there is no game server. Swap two codes by chat, text or email.</p>
+        <div class="row"><button id="d-host" class="ghost-btn">Invite a friend</button><button id="d-join" class="ghost-btn">I have an invite code</button></div>
+        <label class="check fine"><input id="d-stun" type="checkbox" checked> Connect across the internet (asks Google’s public STUN server for your address; untick for the same Wi-Fi only)</label>
+        <div id="d-host-box" class="netbox" hidden>
+          <p class="fine"><b>1.</b> Send this invite code to your friend:</p>
+          <textarea id="d-offer" rows="3" readonly spellcheck="false" aria-label="Invite code"></textarea>
+          <button id="d-copy-offer" class="ghost-btn">Copy invite code</button>
+          <p class="fine"><b>2.</b> Paste the reply code they send back:</p>
+          <textarea id="d-answer-in" rows="3" spellcheck="false" aria-label="Reply code"></textarea>
+          <button id="d-connect" class="primary">Connect</button>
+        </div>
+        <div id="d-join-box" class="netbox" hidden>
+          <p class="fine"><b>1.</b> Paste your friend’s invite code:</p>
+          <textarea id="d-offer-in" rows="3" spellcheck="false" aria-label="Invite code from your friend"></textarea>
+          <button id="d-make-answer" class="primary">Make my reply code</button>
+          <div id="d-answer-box" hidden>
+            <p class="fine"><b>2.</b> Send this reply code back, then wait here:</p>
+            <textarea id="d-answer" rows="3" readonly spellcheck="false" aria-label="Your reply code"></textarea>
+            <button id="d-copy-answer" class="ghost-btn">Copy reply code</button>
+          </div>
+        </div>
+        <p id="d-net-status" class="fine net-status" role="status"></p>
+        <div id="d-connected" class="netbox" hidden>
+          <p id="d-opp-line"></p>
+          <div class="row"><button id="d-online-go" class="primary">Go to the podium</button><button id="d-disconnect" class="linkish">Disconnect</button></div>
+        </div>
+      </div>
+      <div class="mode-card" style="--i:2">
+        <h3>Same computer</h3>
+        <p class="muted">Take turns in front of one camera or mouse. The first player’s baton is replayed beside the second. Friendly, unrated.</p>
+        <label class="field"><span>First conductor</span><input id="d-p1" maxlength="24" placeholder="Player 1"></label>
+        <label class="field"><span>Second conductor</span><input id="d-p2" maxlength="24" placeholder="Player 2"></label>
+        <button id="d-local-go" class="primary">Start the duel</button>
+      </div>
+    </div>
+    <div id="d-history-wrap" class="duel-history"><h3>Recent duels</h3><ul id="d-history"></ul></div>
+  </section>
+
   <!-- practice -->
   <section id="practice" class="view" hidden>
     <div class="page-head"><div><p class="eyebrow">Practice room</p><h2>Rehearse anything</h2><p class="muted">No stars and no locks. Pick a piece or drill and work on it.</p></div></div>
@@ -225,6 +285,12 @@
             </div>
             <p id="gate-status" class="muted" role="status"></p>
           </div>
+          <div id="duel-hud" class="duel-hud" hidden>
+            <div class="dp me"><b id="dh-me-name"></b><small id="dh-me-sub"></small><span id="dh-me-score" class="dp-score">–</span><i><em id="dh-me-prog"></em></i></div>
+            <span class="dh-vs">vs</span>
+            <div class="dp them"><b id="dh-them-name"></b><small id="dh-them-sub"></small><span id="dh-them-score" class="dp-score">–</span><i><em id="dh-them-prog"></em></i></div>
+          </div>
+          <div id="duel-count" class="duel-count" hidden></div>
           <div id="replay-bar" class="replay-bar" hidden><span>Replay</span><i><b id="replay-prog"></b></i><button id="replay-end" class="ghost-btn">End replay</button></div>
         </div>
         <canvas id="pit" class="pit" aria-hidden="true"></canvas>
@@ -280,6 +346,31 @@
   </div>
 </div>
 
+<!-- duel results -->
+<div id="duel-res" class="results" hidden>
+  <div class="res-card duel-card">
+    <p id="dr-eyebrow" class="eyebrow"></p>
+    <h2 id="dr-title"></h2>
+    <div class="dr-scores">
+      <div id="dr-me" class="dr-side"><span id="dr-me-name"></span><b id="dr-me-score">0</b></div>
+      <span class="dr-vs">vs</span>
+      <div id="dr-them" class="dr-side"><span id="dr-them-name"></span><b id="dr-them-score">0</b></div>
+    </div>
+    <p id="dr-note" class="muted"></p>
+    <table id="dr-table" class="dr-table"></table>
+    <p id="dr-rating" class="dr-rating"></p>
+    <div class="row"><button id="dr-rematch" class="primary">Rematch</button><button id="dr-close" class="ghost-btn">Back to duels</button></div>
+  </div>
+</div>
+<div id="duel-pass" class="results" hidden>
+  <div class="res-card">
+    <p class="eyebrow">Same-computer duel</p>
+    <h2 id="dp-title"></h2>
+    <p id="dp-text"></p>
+    <div class="row"><button id="dp-go" class="primary">I’m ready</button><button id="dp-quit" class="ghost-btn">Abandon the duel</button></div>
+  </div>
+</div>
+
 <div id="curtain" class="curtain" aria-hidden="true"><i></i><i></i></div>
 
 <!-- App code. The pose-tracking engine in vendor/ loads on demand when you turn on the camera. -->
@@ -292,5 +383,7 @@
 <script src="js/content.js"></script>
 <script src="js/app.js"></script>
 <script src="js/studio.js"></script>
+<script src="js/net.js"></script>
+<script src="js/duel.js"></script>
 </body>
 </html>

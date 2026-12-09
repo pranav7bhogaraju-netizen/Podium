@@ -34,7 +34,12 @@ SHA-256 checksums of the original binaries are in `vendor/mediapipe/SHA256SUMS.t
 
 - Python 3 (PSF License): only used by the optional `start-*` launcher scripts, which run Python's built-in `http.server` on 127.0.0.1.
 
-## 5. Music
+## 5. Optional network service (online duels only)
+
+- **Google public STUN server** (`stun:stun.l.google.com:19302`), operated by Google LLC. Used only when you start or join an online duel with "Connect across the internet" ticked. Each browser asks it for its own public internet address, so the two browsers can connect directly. No game data, names or scores are sent to it, but it necessarily sees your IP address. Governed by Google's terms and privacy policy. Untick the option to avoid it (duels then work only on the same local network).
+- The direct connection itself uses your browser's built-in WebRTC; nothing is bundled for it.
+
+## 6. Music
 
 The pieces are in the public domain:
 

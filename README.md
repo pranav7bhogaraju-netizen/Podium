@@ -1,10 +1,10 @@
 # Podium: learn to conduct with your webcam
 
-Version 0.3.0
+Version 0.4.0
 
 Podium teaches orchestral conducting. Your webcam tracks your baton hand, and a synthesized orchestra responds to your beat. The course runs from your stance and the basic beat (the *ictus*), through the 2, 3 and 4-beat patterns, tempo and dynamics, up to leading whole pieces with a ritardando, a fermata and a cut-off.
 
-Everything runs **offline, on your laptop**. There is no install, no account and no internet connection, and nothing leaves your computer.
+Everything runs **offline, on your laptop**. There is no install and no account, and nothing leaves your computer. The one exception is a duel against a friend online, which you choose to start; see "Duels".
 
 ---
 
@@ -43,7 +43,7 @@ Some browsers (mostly Firefox, or setups with strict policies) refuse the camera
 
 ### The lobby
 
-After the title, the lobby has six doors: **Foundations**, **Ambidextrous**, **Challenges**, **Concert season**, **The studio** and the **Practice room**. 75 stars can be earned in total.
+After the title, the lobby has seven doors: **Foundations**, **Ambidextrous**, **Challenges**, **Concert season**, **Duels**, **The studio** and the **Practice room**. 75 stars can be earned in total.
 
 ### Foundations (11 lessons)
 
@@ -96,6 +96,20 @@ Conductors don't write the notes; they decide how the notes are played. In the s
 
 Editions are saved in this browser. **Share code** gives a short line of text (starting `PODIUM-EDITION-1:`) that you can send to anyone; they paste it into **Import an edition code**. Nothing goes online. Editions earn no stars; your best score for each is shown.
 
+### Duels
+
+Two conductors lead the same piece at the same time. The stage splits in two: your baton on the left, your opponent's on the right, each with live scores and progress. Camera pictures are never shown or sent, only the baton's path. Both are judged by the same scoring as the lessons, and the higher score wins.
+
+- **Against a bot:** four difficulties: *Easy* (Tuba Tim), *Medium* (Andante Ann), *Hard* (Allegra) and *Maestro* (The Metronome). Bots really conduct and are scored exactly like you; on average they score about 67, 76, 88 and 97. Rated.
+- **A friend online:** click **Invite a friend** and send them the invite code (by chat, text, email…). They click **I have an invite code**, paste it, and send you back their reply code; you paste that and click **Connect**. The host picks the piece. Rated when you both use the same input.
+- **Same computer:** take turns. The first conductor's baton is replayed beside the second, and the first score stays hidden until the end. Friendly (unrated).
+
+**Ratings and levels.** Everyone starts at 1000. Winning against a higher-rated opponent earns more; losing to a lower-rated one costs more (the Elo system used in chess). Your first 10 rated duels move your rating faster. Stopping before the end counts as a loss. Levels: 1 Back desk, 2 Section player (1050), 3 Principal (1125), 4 Concertmaster (1200), 5 Chorus master (1300), 6 Assistant conductor (1400), 7 Associate conductor (1500), 8 Music director (1600), 9 Maestro (1750).
+
+**Webcam and mouse are rated separately**, because the mouse is much easier. A webcam conductor against a mouse conductor is always a friendly, unrated duel. Your current input decides which rating a duel uses.
+
+**How online duels connect.** There is no Podium server. The two browsers connect directly to each other (WebRTC); the codes you swap tell each browser how to reach the other. While connected, only small messages are sent: your conductor name, input type, rating, baton hand, the baton's position (about 30 times a second), beat marks and scores. Nothing is stored anywhere except your own rating and duel history in your browser. To work across the internet, each browser first asks a public "STUN" server (Google's, `stun.l.google.com`) for its own internet address. No game data passes through it. Untick **Connect across the internet** to skip it; then duels only work between computers on the same network. Some strict networks (some offices, schools and mobile hotspots) block direct connections; then the connection fails.
+
 ### Replays
 
 After any piece, **Watch replay** plays back your baton path over the pattern, with every beat marked green (good) or orange (off). No video is recorded: only the baton position, and only until you leave the results.
@@ -127,7 +141,9 @@ The pose tracker finds your shoulders, wrists and index fingers about 30 times a
 
 ## Offline and privacy
 
-- The app makes **no network requests**. I verified this by running it with the network disabled and logging every request: none left the computer.
+- Online duels are the only feature that uses the network, and only after you create or accept an invite. See "How online duels connect" above.
+
+- Apart from online duels, the app makes **no network requests**. I verified this by running it with the network disabled and logging every request: none left the computer.
 - Camera frames are processed in the browser's memory on your machine. They are never saved or sent anywhere.
 - Replays keep only the baton's position (a list of numbers), in memory, and are discarded when you leave the results.
 - The only thing stored is your progress and settings, in the browser's local storage for this file. **Reset all progress** in Settings erases them.
@@ -143,12 +159,13 @@ Podium's own code (everything in `js/`, `css/`, `index.html`) was written for th
 | **A web browser**: Chrome or Edge 113+ (recommended), or Firefox 115+ | **Required** | Runs the app, camera access, Web Audio, WebAssembly | Already on your laptop | Browser's own |
 | **Google MediaPipe Tasks Vision** 0.10.14 (JavaScript + WebAssembly) | **Required for camera mode** (bundled) | The pose-tracking engine | `vendor/mediapipe/` | Apache 2.0 |
 | **MediaPipe Pose Landmarker Lite** model (float16, v1; BlazePose GHUM 3D) | **Required for camera mode** (bundled) | The neural network that finds your body landmarks | `vendor/mediapipe/pose_landmarker_lite.task.js` | Apache 2.0 (per Google's model card) |
+| **Google public STUN server** (`stun.l.google.com`) | Optional, online duels only | Tells each browser its internet address so two players can connect directly. Sees your IP address; no game data | Google's servers (network service, nothing bundled) | Google terms of service |
 | **Python 3** | Optional | Only for the `start-*` launcher scripts, if your browser refuses the camera on local files | Install from python.org if wanted | PSF License |
 | **Node.js, npm, esbuild 0.24.0, curl** | Developers only | Only to rebuild `vendor/` with `tools/build-vendor.sh`. **Not needed to use the app.** | Not included | MIT / various |
 
 Details, versions and checksums are in `THIRD_PARTY_NOTICES.md`.
 
-**Not used:** no audio samples or recordings, no web fonts, no analytics, no CDN, no cloud services. The orchestra is synthesized live by the browser's built-in Web Audio API. The music is public domain: Mozart (1781), Petzold (c. 1725), Beethoven (1824), Dvořák (1893), Pachelbel (c. 1690) and the traditional English *Greensleeves* (16th century). The melodies were transcribed and arranged for this app.
+**Not used:** no audio samples or recordings, no web fonts, no analytics, no CDN, no game server or cloud services. The orchestra is synthesized live by the browser's built-in Web Audio API. The music is public domain: Mozart (1781), Petzold (c. 1725), Beethoven (1824), Dvořák (1893), Pachelbel (c. 1690) and the traditional English *Greensleeves* (16th century). The melodies were transcribed and arranged for this app.
 
 ---
 
@@ -164,6 +181,8 @@ js/tracker.js              camera / mouse input, pose tracking
 js/session.js              beat detection, orchestra following, cues, fermatas, scoring
 js/content.js              lessons, challenges and concerts
 js/studio.js               the studio: your own editions, preview player, share codes
+js/duel.js                 duels: bots, ratings and levels, split stage, results
+js/net.js                  direct browser-to-browser link for online duels (WebRTC)
 js/fx.js                   orchestra lights, curtain, count-ups
 js/app.js                  title, lobby, screens, drawing
 vendor/mediapipe/          bundled third-party pose tracker + model (see notices)
@@ -172,12 +191,20 @@ tools/build-vendor.sh      developer script to rebuild vendor/
 README.md, THIRD_PARTY_NOTICES.md
 ```
 
+## Changes in v0.4.0
+
+- New: **Duels** against bots, a friend online, or a friend on the same computer, with separate webcam and mouse ratings and nine levels.
+
 ## Changes in v0.3.0
 
 - New: **The studio** (your own editions; see above).
 - Fix: very soft (*pp*) beats, especially beat 4 in a 4-beat pattern, could be missed because the bounce was too small to register. The beat detector is now more sensitive.
 
-## Known limitations (v0.3.0)
+## Known limitations (v0.4.0)
+
+- **Matching with strangers is not built yet.** It needs a small server to pair players of similar rating; see the project notes. Online duels currently need the two invite codes.
+- Online ratings are kept by each player's own browser and are not verified, so they are only as honest as the players. Fine among friends; a public ladder would need a server.
+- Online duels were tested between two browsers on one machine without STUN. Not yet tested across two real home networks.
 
 - Tested in Chromium, with a simulated camera and with a scripted "conductor" (mouse plus keyboard free hand) driving every lesson, challenge, the first concert and a studio edition end to end. The two camera-only Ambidextrous lessons (Mirror image, Independence) could not be scripted and are untested. **Not yet tested with a real person in front of a real webcam.** Beat-detection sensitivity and camera delay may need tuning on your laptop; please report what you see.
 - Not tested in Safari.
